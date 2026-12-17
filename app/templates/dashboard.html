@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — {{ node_name }} Admin{% endblock %}
+
+{% block content %}
+<section
+  class="hero-bar"
+  id="dashboard-root"
+  data-tunnel-mode="{{ snapshot.tunnel.mode }}"
+  data-tunnel-connected="{{ '1' if snapshot.tunnel.connected else '0' }}"
+  data-has-public-url="{{ '1' if snapshot.tunnel.public_url else '0' }}"
+>
+  <div>
+    <div class="hero-eyebrow">
+      <span class="live-chip"><span class="pulse-dot"></span> Online &middot; Nginx <code>0.0.0.0:{{ public_port }}</code></span>
+    </div>
+    <h1>System &amp; Network Overview</h1>
+    <p class="muted">Manage your 3 hosted websites, release rollbacks, live files, and global internet tunnel.</p>
+  </div>
+  <div class="header-controls">
+    <form id="speak-ip-form" method="post" action="{{ url_for('api_speak_ip') }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" id="speak-ip-btn" class="btn btn-accent">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        Speak IP Now
+      </button>
+    </form>
+    <button type="button" id="refresh-status-btn" class="btn btn-outline">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+      Refresh Status
+    </button>
+    <form id="restart-server-form" method="post" action="{{ url_for('api_restart_server') }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" id="restart-server-btn" class="btn btn-warn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+        Restart Server
+      </button>
+    </form>
+  </div>
+</section>
+
+<div id="speak-result" class="flash flash-info hidden"></div>
+
+<section class="grid-metrics">
+  <article class="card metric-card">
+    <div class="metric-top">
+      <span class="metric-label">Public Internet Tunnel</span>
+      <span id="tunnel-badge" class="status-pill {{ 'status-ok' if snapshot.tunnel.connected else 'status-warn' }}">
+        {{ snapshot.tunnel.status }}
+      </span>
+    </div>
+    <div class="metric-sub-title" id="tunnel-mode-label">
+      {% if snapshot.tunnel.connected and snapshot.tunnel.mode == 'quick' %}
+        Free Quick Tunnel Active
+      {% elif snapshot.tunnel.connected and snapshot.tunnel.mode == 'named' %}
+        Cloudflare Named Tunnel
+      {% elif snapshot.tunnel.mode == 'quick' %}
+        Connecting Quick Tunnel...
+      {% else %}
+        Local LAN Only (Tunnel Off)
+      {% endif %}
+    </div>
+    <p class="muted tiny" id="metric-public-url-wrap">
+      {% if snapshot.tunnel.public_url %}
+        <a href="{{ snapshot.tunnel.public_url }}/admin" target="_blank" id="public-url-link">{{ snapshot.tunnel.public_url }}</a>
+      {% elif snapshot.tunnel.mode == 'quick' %}
+        Fetching public trycloudflare.com URL...
+      {% else %}
+        Enable tunnel below for global HTTPS access
+      {% endif %}
+    </p>
+  </article>
+
+  <article class="card metric-card">
+    <div class="metric-top">
+      <span class="metric-label">CPU Load</span>
+      <span class="muted tiny">{{ snapshot.system.arch }}</span>
+    </div>
+    <div class="metric-value" id="cpu-metric">{{ snapshot.system.cpu_percent }}%</div>
+    <div class="progress"><div class="progress-bar" id="cpu-bar" style="width: {{ [snapshot.system.cpu_percent, 100] | min }}%"></div></div>
+    <p class="muted tiny">{{ snapshot.system.hostname }}</p>
+  </article>
+
+  <article class="card metric-card">
+    <div class="metric-top">
+      <span class="metric-label">Memory (RAM)</span>
+      <span class="muted tiny" id="ram-sub">{{ snapshot.system.mem_used_mb }} / {{ snapshot.system.mem_total_mb }} MB</span>
+    </div>
+    <div class="metric-value" id="ram-metric">{{ snapshot.system.mem_percent }}%</div>
+    <div class="progress"><div class="progress-bar progress-accent" id="ram-bar" style="width: {{ [snapshot.system.mem_percent, 100] | min }}%"></div></div>
+    <p class="muted tiny">{{ snapshot.system.mem_total_gb }} GB total &middot; {{ snapshot.system.arch }}</p>
+  </article>
+
+  <article class="card metric-card">
+    <div class="metric-top">
+      <span class="metric-label">Storage Free</span>
+      <span class="muted tiny">{{ snapshot.system.disk_used_pct }}% used</span>
+    </div>
+    <div class="metric-value" id="disk-metric">{{ snapshot.system.disk_free_gb }} GB</div>
+    <div class="progress"><div class="progress-bar progress-purple" id="disk-bar" style="width: {{ [snapshot.system.disk_used_pct, 100] | min }}%"></div></div>
+    <p class="muted tiny" id="disk-sub">of {{ snapshot.system.disk_total_gb }} GB total</p>
+  </article>
+</section>
+
+<section class="two-col-panels">
+  <article class="card panel">
+    <div class="panel-head">
+      <div>
+        <h2>Anywhere-in-the-World Internet Access</h2>
+        <p class="muted small">
+          Private Wi-Fi IPs (<code>192.168.x.x</code>) only work on the same router/hotspot.
+          Turn on <strong>Cloudflare Tunnel</strong> so anyone on 4G/5G or any Wi-Fi worldwide can open your sites over HTTPS.
+        </p>
+      </div>
+    </div>
+
+    <div id="public-url-box" class="public-url-box {{ '' if snapshot.tunnel.public_url else 'hidden' }}">
+      <span class="muted tiny">Active Global Public URL</span>
+      <div class="public-url-row">
+        <a href="{{ (snapshot.tunnel.public_url or '') }}/admin" target="_blank" id="global-admin-link">{{ snapshot.tunnel.public_url or '' }}</a>
+        <button type="button" id="copy-public-url-btn" class="btn btn-ghost btn-xs copy-btn" data-copy="{{ snapshot.tunnel.public_url or '' }}">Copy URL</button>
+      </div>
+      <div class="iface-links tiny">
+        <a href="{{ (snapshot.tunnel.public_url or '') }}/admin" target="_blank" id="global-link-admin">Global Admin</a>
+        <a href="{{ (snapshot.tunnel.public_url or '') }}/site1/" target="_blank" id="global-link-site1">Global Site 1</a>
+        <a href="{{ (snapshot.tunnel.public_url or '') }}/site2/" target="_blank" id="global-link-site2">Global Site 2</a>
+        <a href="{{ (snapshot.tunnel.public_url or '') }}/site3/" target="_blank" id="global-link-site3">Global Site 3</a>
+      </div>
+    </div>
+
+    <div id="quick-tunnel-pending" class="flash flash-info {{ '' if (snapshot.tunnel.mode == 'quick' and not snapshot.tunnel.public_url) else 'hidden' }}">
+      Starting Cloudflare Quick Tunnel and fetching your public <code>*.trycloudflare.com</code> link automatically...
+    </div>
+
+    <div class="tunnel-actions">
+      <form method="post" action="{{ url_for('configure_tunnel') }}" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="quick">
+        <button type="submit" class="btn btn-primary btn-sm">Start Free Quick Tunnel (*.trycloudflare.com)</button>
+      </form>
+      {% if snapshot.tunnel.connected or snapshot.tunnel.mode != 'off' %}
+      <form method="post" action="{{ url_for('configure_tunnel') }}" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="off">
+        <button type="submit" class="btn btn-outline btn-sm">Turn Off Tunnel</button>
+      </form>
+      {% endif %}
+    </div>
+
+    <details class="tunnel-details" {% if snapshot.tunnel.has_token %}open{% endif %}>
+      <summary class="small muted">Or connect your permanent Cloudflare Zero Trust domain token (Free Plan)</summary>
+      <form method="post" action="{{ url_for('configure_tunnel') }}" class="stack-sm tunnel-token-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="named">
+        <div class="field">
+          <label for="tunnel-token">Cloudflare Tunnel Token (starts with <code>eyJ...</code>)</label>
+          <input id="tunnel-token" name="token" type="password" placeholder="Paste token from Cloudflare Zero Trust" required>
+        </div>
+        <div class="field">
+          <label for="tunnel-public-url">Your Public Hostname URL (optional, e.g. <code>https://host.yourdomain.com</code>)</label>
+          <input id="tunnel-public-url" name="public_url" type="text" placeholder="https://example.com" value="{{ snapshot.tunnel.public_url if snapshot.tunnel.mode == 'named' and snapshot.tunnel.public_url else '' }}">
+        </div>
+        <button type="submit" class="btn btn-outline btn-sm">Save Token &amp; Start Permanent Tunnel</button>
+      </form>
+    </details>
+  </article>
+
+  <article class="card panel">
+    <div class="panel-head">
+      <h2>Local Network Interfaces</h2>
+      <span class="muted tiny">Origin: <code>{{ host_origin }}</code></span>
+    </div>
+    <div id="interfaces-list" class="iface-grid">
+      {% if snapshot.access_urls %}
+        {% for item in snapshot.access_urls %}
+        <div class="iface-card">
+          <div class="iface-top">
+            <strong>{{ item.label }}</strong>
+            <div class="inline-cluster">
+              <code class="ip-chip">{{ item.ip }}:{{ public_port }}</code>
+              <button type="button" class="btn btn-ghost btn-xs copy-btn" data-copy="http://{{ item.ip }}:{{ public_port }}/admin">Copy</button>
+            </div>
+          </div>
+          <div class="iface-links">
+            <a href="{{ item.admin_url }}" target="_blank">Admin</a>
+            <a href="{{ item.site1_url }}" target="_blank">Site 1</a>
+            <a href="{{ item.site2_url }}" target="_blank">Site 2</a>
+            <a href="{{ item.site3_url }}" target="_blank">Site 3</a>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="muted">No external Wi-Fi, USB-C Ethernet, or Bluetooth PAN IPv4 addresses detected right now.</p>
+      {% endif %}
+    </div>
+    <div class="tts-preview">
+      <span class="muted tiny">Spoken TTS Announcement:</span>
+      <code id="tts-preview-text">{{ snapshot.tts_announcement }}</code>
+    </div>
+  </article>
+</section>
+
+<section class="sites-section">
+  <div class="section-title-row">
+    <h2>Hosted Website Slots</h2>
+    <span class="muted small">3 independent slots &middot; Atomic deploys &middot; Up to 3 versions retained per slot</span>
+  </div>
+  <div class="sites-grid">
+    {% for site in sites %}
+    <article class="card site-card">
+      <div class="site-head">
+        <div>
+          <div class="site-title-row">
+            <span class="slot-badge slot-{{ site.site_id }}">{{ site.site_id | upper }}</span>
+            <h3>{{ site.label }}</h3>
+          </div>
+          <p class="muted tiny">
+            Active: <code>{{ site.active_version or 'None' }}</code>
+            &middot; {{ site.active_file_count }} files &middot; {{ site.active_size_human }}
+          </p>
+        </div>
+        <div class="site-head-actions">
+          <a href="/{{ site.site_id }}/" target="_blank" class="btn btn-outline btn-sm">Open Site</a>
+          <a href="{{ url_for('site_files', site_id=site.site_id) }}" class="btn btn-ghost btn-sm">File Manager</a>
+        </div>
+      </div>
+
+      <form method="post" action="{{ url_for('deploy_site', site_id=site.site_id) }}" enctype="multipart/form-data" class="deploy-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="tiny muted" for="zip-{{ site.site_id }}">One-Click ZIP Upload &amp; Auto-Deploy</label>
+        <div class="deploy-row">
+          <input id="zip-{{ site.site_id }}" type="file" name="archive" accept=".zip,application/zip" required>
+          <button type="submit" class="btn btn-primary btn-sm">Deploy ZIP</button>
+        </div>
+      </form>
+
+      <div class="releases-wrap">
+        <h4>Release History (Max 3)</h4>
+        {% if site.releases %}
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Version</th>
+              <th>Stats</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rel in site.releases %}
+            <tr>
+              <td>
+                <div class="version-line">
+                  <code>{{ rel.version }}</code>
+                  {% if rel.is_active %}
+                    <span class="status-pill status-ok">Active</span>
+                  {% endif %}
+                </div>
+                <div class="muted tiny">{{ rel.created_at }}</div>
+              </td>
+              <td class="tiny">{{ rel.file_count }} files<br>{{ rel.total_size_human }}</td>
+              <td class="actions-cell">
+                {% if not rel.is_active %}
+                <form method="post" action="{{ url_for('rollback_site', site_id=site.site_id, version=rel.version) }}" class="inline-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-outline btn-xs">Activate</button>
+                </form>
+                {% endif %}
+                <a href="{{ url_for('download_release', site_id=site.site_id, version=rel.version) }}" class="btn btn-ghost btn-xs">Download ZIP</a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="muted small">No releases stored yet.</p>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card panel">
+  <h2>Security &amp; Admin Password</h2>
+  <form method="post" action="{{ url_for('change_password') }}" class="pw-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="current_password">Current Password</label>
+      <input id="current_password" name="current_password" type="password" required>
+    </div>
+    <div class="field">
+      <label for="new_password">New Password (min 8 chars)</label>
+      <input id="new_password" name="new_password" type="password" minlength="8" required>
+    </div>
+    <div class="field">
+      <label for="confirm_password">Confirm New Password</label>
+      <input id="confirm_password" name="confirm_password" type="password" minlength="8" required>
+    </div>
+    <div class="field field-submit">
+      <button type="submit" class="btn btn-outline">Update Password</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

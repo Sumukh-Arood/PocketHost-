@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}File Manager ({{ site_id }}) — {{ node_name }} Admin{% endblock %}
+
+{% block content %}
+<section class="hero-bar">
+  <div>
+    <div class="hero-eyebrow">
+      <span class="slot-badge slot-{{ site_id }}">{{ site_id | upper }}</span>
+      <span class="muted small">Release <code>{{ listing.active_version or 'current' }}</code></span>
+    </div>
+    <h1>File Manager &amp; Code Editor</h1>
+    <p class="muted">Path: <code>/{{ listing.current_path }}</code></p>
+  </div>
+  <div class="header-controls">
+    <a href="/{{ site_id }}/" target="_blank" class="btn btn-outline">Preview {{ site_id }}</a>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-ghost">Back to Dashboard</a>
+  </div>
+</section>
+
+<div class="fm-layout">
+  <section class="card panel">
+    <div class="panel-head">
+      <h2>Files &amp; Folders</h2>
+      {% if listing.current_path %}
+        <a href="{{ url_for('site_files', site_id=site_id, path=listing.parent_path) }}" class="btn btn-ghost btn-sm">&larr; Up One Level</a>
+      {% endif %}
+    </div>
+
+    <div class="fm-tools">
+      <form method="post" action="{{ url_for('site_file_create', site_id=site_id) }}" class="inline-cluster">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="current_dir" value="{{ listing.current_path }}">
+        <input type="text" name="name" placeholder="new-file.html or folder" required>
+        <select name="entry_type">
+          <option value="file">File</option>
+          <option value="dir">Folder</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Create</button>
+      </form>
+
+      <form method="post" action="{{ url_for('site_file_upload', site_id=site_id) }}" enctype="multipart/form-data" class="inline-cluster">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="current_dir" value="{{ listing.current_path }}">
+        <input type="file" name="file" required>
+        <button type="submit" class="btn btn-outline btn-sm">Upload File</button>
+      </form>
+    </div>
+
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Size</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in listing.entries %}
+        <tr>
+          <td>
+            {% if entry.is_dir %}
+              <a href="{{ url_for('site_files', site_id=site_id, path=entry.rel_path) }}">
+                <strong>&#128193; {{ entry.name }}/</strong>
+              </a>
+            {% else %}
+              <span>&#128196; {{ entry.name }}</span>
+            {% endif %}
+          </td>
+          <td class="tiny">{{ entry.size_human }}</td>
+          <td class="actions-cell">
+            {% if entry.editable %}
+              <a href="{{ url_for('site_files', site_id=site_id, path=listing.current_path, edit=entry.rel_path) }}" class="btn btn-primary btn-xs">Edit</a>
+            {% endif %}
+            {% if not entry.is_dir %}
+              <a href="{{ url_for('site_file_download', site_id=site_id, path=entry.rel_path) }}" class="btn btn-ghost btn-xs">Download</a>
+            {% endif %}
+            <form method="post" action="{{ url_for('site_file_delete', site_id=site_id) }}" class="inline-form" onsubmit="return confirm('Delete {{ entry.rel_path }}?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="current_dir" value="{{ listing.current_path }}">
+              <input type="hidden" name="path" value="{{ entry.rel_path }}">
+              <button type="submit" class="btn btn-danger btn-xs">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="muted">Directory is empty.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card panel">
+    <div class="panel-head">
+      <h2>Code Editor</h2>
+      {% if edit_rel %}<span class="muted tiny">Tip: Press <code>Ctrl+S</code> to save</span>{% endif %}
+    </div>
+    {% if editor_error %}
+      <div class="flash flash-error">{{ editor_error }}</div>
+    {% endif %}
+
+    {% if edit_rel and editor_content is not none %}
+      <p class="muted small">Editing: <code>{{ edit_rel }}</code></p>
+      <form id="editor-form" method="post" action="{{ url_for('site_file_save', site_id=site_id) }}" class="stack-md">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="current_dir" value="{{ listing.current_path }}">
+        <input type="hidden" name="path" value="{{ edit_rel }}">
+        <textarea name="content" id="code-editor" class="code-editor" spellcheck="false">{{ editor_content }}</textarea>
+        <div class="editor-actions">
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+          <a href="/{{ site_id }}/{{ edit_rel }}" target="_blank" class="btn btn-outline">Open Live File</a>
+        </div>
+      </form>
+    {% else %}
+      <p class="muted">
+        Select <strong>Edit</strong> next to any <code>.html</code>, <code>.css</code>, <code>.js</code>,
+        <code>.json</code>, <code>.txt</code>, or <code>.md</code> file to edit it live in the browser.
+      </p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

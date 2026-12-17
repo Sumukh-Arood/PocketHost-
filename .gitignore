@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+venv/
+.venv/
+
+# Secrets & runtime state
+.env
+*.trigger
+logs/
+run/
+uploads/
+sites/*/releases/
+sites/*/current
+sites/*/.current_release
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
